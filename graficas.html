@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis de datos de Servicios Sociales</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f0f4f8;
+            margin: 0;
+            color: #243447;
+        }
+
+        header {
+            background: #194b70;
+            color: white;
+            padding: 35px;
+            text-align: center;
+        }
+
+        .indicadores {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            padding: 25px;
+        }
+
+        .tarjeta {
+            background: white;
+            padding: 20px 40px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 4px 12px #00000015;
+        }
+
+        .numero {
+            font-size: 35px;
+            font-weight: bold;
+            color: #194b70;
+        }
+
+        .graficos {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 25px;
+            padding: 25px;
+        }
+
+        .grafico {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 4px 12px #00000015;
+            min-width: 0;
+        }
+
+        h2 {
+            text-align: center;
+            font-size: 20px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 25px;
+        }
+
+        a {
+            color: #194b70;
+        }
+
+        #estado {
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>Análisis de datos de Servicios Sociales</h1>
+    <p>Visualización interactiva de datos anonimizados</p>
+</header>
+
+<p id="estado" role="status">Cargando datos...</p>
+
+<section class="indicadores">
+    <div class="tarjeta">
+        <p>Total de usuarios</p>
+        <div class="numero" id="total">—</div>
+    </div>
+
+    <div class="tarjeta">
+        <p>Edad media</p>
+        <div class="numero" id="media">—</div>
+    </div>
+
+    <div class="tarjeta">
+        <p>Municipios</p>
+        <div class="numero" id="municipios">—</div>
+    </div>
+</section>
+
+<section class="graficos">
+
+    <div class="grafico">
+        <h2>Usuarios por municipio</h2>
+        <canvas id="poblacion"></canvas>
+    </div>
+
+    <div class="grafico">
+        <h2>Situación laboral</h2>
+        <canvas id="laboral"></canvas>
+    </div>
+
+    <div class="grafico">
+        <h2>Distribución por edades</h2>
+        <canvas id="edades"></canvas>
+    </div>
+
+</section>
+
+<footer>
+    <p>Proyecto académico de Trabajo Social</p>
+    <p>Elaborado por Paula Morales</p>
+    <a href="index.html">Volver a la página principal</a>
+</footer>
+
+<script>
+
+async function cargarDatos() {
+
+    const respuesta = await fetch("Datos/Datos anonimizados - Datos anonimizados.csv");
+
+    if (!respuesta.ok) {
+        throw new Error("No se encuentra el archivo CSV");
+    }
+
+    const csv = await respuesta.text();
+
+    const datos = Papa.parse(csv, {
+        header: true,
+        skipEmptyLines: "greedy",
+        transformHeader: nombre => nombre.trim()
+    }).data;
+
+    const poblaciones = {};
+    const laboral = {};
+
+    const edades = {
+        "Menores de 18": 0,
+        "18-29 años": 0,
+        "30-44 años": 0,
+        "45-64 años": 0,
+        "65 o más": 0
+    };
+
+    let sumaEdades = 0;
+    let total = 0;
+
+    datos.forEach(fila => {
+
+        const ciudad = fila["Población"]?.trim();
+        let situacion = fila["Situación laboral"]?.trim();
+        const edad = Number(fila["Edad"]);
+
+        if (!ciudad || !situacion || !fila["Edad"]?.trim()
+            || !Number.isFinite(edad) || edad < 0) return;
+
+        if (situacion === "Activa") situacion = "Activo";
+        if (situacion === "Desempleada") situacion = "Desempleado";
+        if (situacion === "Jubilada") situacion = "Jubilado";
+
+        poblaciones[ciudad] = (poblaciones[ciudad] || 0) + 1;
+        laboral[situacion] = (laboral[situacion] || 0) + 1;
+
+        sumaEdades += edad;
+        total++;
+
+        if (edad < 18) edades["Menores de 18"]++;
+        else if (edad < 30) edades["18-29 años"]++;
+        else if (edad < 45) edades["30-44 años"]++;
+        else if (edad < 65) edades["45-64 años"]++;
+        else edades["65 o más"]++;
+
+    });
+
+    if (total === 0) {
+        throw new Error("Revisa las columnas del CSV");
+    }
+
+    document.getElementById("total").textContent = total;
+    document.getElementById("media").textContent =
+        (sumaEdades / total).toFixed(1) + " años";
+
+    document.getElementById("municipios").textContent =
+        Object.keys(poblaciones).length;
+
+    function crearGrafico(id, tipo, datos, colores) {
+
+        new Chart(document.getElementById(id), {
+            type: tipo,
+            data: {
+                labels: Object.keys(datos),
+                datasets: [{
+                    label: "Número de usuarios",
+                    data: Object.values(datos),
+                    backgroundColor: colores,
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                animation: {
+                    duration: 2000,
+                    easing: "easeOutQuart"
+                },
+                plugins: {
+                    legend: {
+                        display: tipo !== "bar"
+                    }
+                },
+                scales: tipo === "bar" ? {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { precision: 0 }
+                    }
+                } : {}
+            }
+        });
+    }
+
+    crearGrafico("poblacion", "bar", poblaciones,
+        ["#194b70", "#3282b8", "#65b8d0", "#91c9b8"]);
+
+    crearGrafico("laboral", "doughnut", laboral,
+        ["#3282b8", "#e76f51", "#2a9d8f", "#e9c46a"]);
+
+    crearGrafico("edades", "bar", edades,
+        ["#194b70", "#3282b8", "#65b8d0", "#91c9b8", "#e9c46a"]);
+
+    document.getElementById("estado").textContent =
+        "Datos cargados correctamente";
+
+}
+
+cargarDatos().catch(error => {
+    document.getElementById("estado").textContent = error.message;
+});
+
+</script>
+
+</body>
+</html>

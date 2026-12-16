@@ -1,1 +1,0 @@
-# practica-imag-nes-video
